@@ -1,3 +1,10 @@
-import config from "@primitivestack/config/tsdown.config.ts"
+import { defineConfig } from 'tsdown';
 
-export default config
+export default defineConfig({
+	entry: ['./src/index.ts'],
+	platform: 'neutral',
+	dts: true,
+	format: ['cjs', 'esm'],
+	exports: true,
+	unbundle: true,
+});

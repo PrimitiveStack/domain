@@ -1,0 +1,258 @@
+import { Option, Result } from 'effect';
+import { describe, expect, it } from 'vitest';
+import { adapters, ValueBase, ValueError } from './Value';
+import { err, ok, Value } from './Value.fixtures';
+
+type Email = Value<'Email', string>;
+const Email = Value.make<Email>((value) =>
+	value.includes('@') ? ok(value.trim().toLowerCase()) : err('Invalid email'),
+);
+
+type Password = Value<'Password', string, { encrypted: boolean }>;
+const Password = Value.make<Password, { encrypted?: boolean }>(
+	({ value, encrypted }) =>
+		value.length < 12
+			? err('Password must have at least 12 characters')
+			: ok({ value, encrypted: encrypted ?? false }),
+);
+
+const secret = 'my-secure-password';
+
+describe('primitive value', () => {
+	it('returns the normalized value', () => {
+		expect(Email(' A@B.com ')).toBe('a@b.com');
+	});
+
+	it('compares with ===', () => {
+		expect(Email('A@b.com') === Email('a@B.com')).toBe(true);
+	});
+
+	it('throws ValueError with the failure as message and cause', () => {
+		expect(() => Email('nope')).toThrow(ValueError);
+		expect(() => Email('nope')).toThrow('Invalid email');
+
+		const failure = Email.result('nope');
+		expect(Result.isFailure(failure) && failure.failure.cause).toBe(
+			'Invalid email',
+		);
+	});
+
+	it('exposes option, result and is', () => {
+		expect(Email.option('A@b.com')).toEqual(Option.some('a@b.com'));
+		expect(Option.isNone(Email.option('nope'))).toBe(true);
+		expect(Result.isSuccess(Email.result('a@b.com'))).toBe(true);
+		expect(Email.is('a@b.com')).toBe(true);
+		expect(Email.is('nope')).toBe(false);
+	});
+});
+
+describe('value object', () => {
+	it('applies the normalization from the construct function', () => {
+		expect(Password({ value: secret }).encrypted).toBe(false);
+		expect(Password({ value: secret, encrypted: true }).encrypted).toBe(true);
+	});
+
+	it('is frozen', () => {
+		expect(Object.isFrozen(Password({ value: secret }))).toBe(true);
+	});
+
+	it('does not share the returned object', () => {
+		const data = { value: secret, encrypted: false };
+		type Same = Value<'Same', string, { encrypted: boolean }>;
+		const Same = Value.make<Same>(() => ok(data));
+
+		expect(Same(data)).not.toBe(data);
+		expect(Object.isFrozen(data)).toBe(false);
+	});
+
+	it('throws ValueError with the failure message', () => {
+		expect(() => Password({ value: 'short' })).toThrow(
+			'Password must have at least 12 characters',
+		);
+	});
+
+	it('exposes option, result and is', () => {
+		const success = Password.result({ value: secret });
+
+		expect(
+			Result.isSuccess(success) &&
+				success.success.equal(Password({ value: secret })),
+		).toBe(true);
+		expect(Result.isFailure(Password.result({ value: 'short' }))).toBe(true);
+		expect(Option.isSome(Password.option({ value: secret }))).toBe(true);
+		expect(Option.isNone(Password.option({ value: 'short' }))).toBe(true);
+		expect(Password.is({ value: secret })).toBe(true);
+		expect(Password.is({ value: 'short' })).toBe(false);
+	});
+
+	describe('equal', () => {
+		type Tagged = Value<
+			'Tagged',
+			string,
+			{ encrypted?: boolean; tags?: ReadonlyArray<string> }
+		>;
+		const Tagged = Value.make<Tagged>((input) => ok(input));
+
+		it('is true for the same fields, normalized', () => {
+			expect(
+				Password({ value: secret }).equal(
+					Password({ value: secret, encrypted: false }),
+				),
+			).toBe(true);
+		});
+
+		it('ignores key order', () => {
+			expect(
+				Tagged({ value: 'x', encrypted: true }).equal(
+					Tagged({ encrypted: true, value: 'x' }),
+				),
+			).toBe(true);
+		});
+
+		it('is false when a field differs', () => {
+			expect(
+				Password({ value: secret }).equal(Password({ value: `${secret}!` })),
+			).toBe(false);
+		});
+
+		it('treats a missing key and an undefined key as different', () => {
+			expect(
+				Tagged({ value: 'x' }).equal(
+					Tagged({ value: 'x', encrypted: undefined }),
+				),
+			).toBe(false);
+		});
+
+		it('treats NaN as equal to NaN', () => {
+			type Price = Value<'Price', number, { currency: string }>;
+			const Price = Value.make<Price>((input) => ok(input));
+
+			expect(
+				Price({ value: Number.NaN, currency: 'EUR' }).equal(
+					Price({ value: Number.NaN, currency: 'EUR' }),
+				),
+			).toBe(true);
+		});
+
+		it('compares arrays in order', () => {
+			expect(
+				Tagged({ value: 'x', tags: ['a', 'b'] }).equal(
+					Tagged({ value: 'x', tags: ['a', 'b'] }),
+				),
+			).toBe(true);
+			expect(
+				Tagged({ value: 'x', tags: ['a', 'b'] }).equal(
+					Tagged({ value: 'x', tags: ['b', 'a'] }),
+				),
+			).toBe(false);
+		});
+
+		it('compares nested value objects by structure', () => {
+			type Account = Value<'Account', string, { password: Password }>;
+			const Account = Value.make<Account>((input) => ok(input));
+
+			expect(
+				Account({ value: 'id', password: Password({ value: secret }) }).equal(
+					Account({ value: 'id', password: Password({ value: secret }) }),
+				),
+			).toBe(true);
+		});
+	});
+});
+
+describe('equals', () => {
+	it('compares primitive values', () => {
+		expect(Value.equals(Email('a@b.com'), Email('A@b.com'))).toBe(true);
+		expect(Value.equals(Email('a@b.com'), Email('c@d.com'))).toBe(false);
+	});
+
+	it('compares value objects by structure', () => {
+		expect(
+			Value.equals(Password({ value: secret }), Password({ value: secret })),
+		).toBe(true);
+	});
+});
+
+describe('Class', () => {
+	class Secret extends Value.Class<
+		'Secret',
+		string,
+		{ encrypted: boolean },
+		{ encrypted?: boolean }
+	>(({ value, encrypted }) =>
+		value.length < 12
+			? err('Secret must have at least 12 characters')
+			: ok({ value, encrypted: encrypted ?? false }),
+	) {
+		get isEncrypted() {
+			return this.encrypted;
+		}
+	}
+
+	it('applies the normalization and runs subclass members', () => {
+		const instance = new Secret({ value: secret });
+
+		expect(instance).toBeInstanceOf(Secret);
+		expect(instance.value).toBe(secret);
+		expect(instance.encrypted).toBe(false);
+		expect(instance.isEncrypted).toBe(false);
+	});
+
+	it('is frozen', () => {
+		expect(Object.isFrozen(new Secret({ value: secret }))).toBe(true);
+	});
+
+	it('throws ValueError with the failure message', () => {
+		expect(() => new Secret({ value: 'short' })).toThrow(ValueError);
+		expect(() => new Secret({ value: 'short' })).toThrow(
+			'Secret must have at least 12 characters',
+		);
+	});
+
+	it('compares instances by structure', () => {
+		expect(
+			new Secret({ value: secret }).equal(
+				new Secret({ value: secret, encrypted: false }),
+			),
+		).toBe(true);
+		expect(
+			new Secret({ value: secret }).equal(new Secret({ value: `${secret}!` })),
+		).toBe(false);
+	});
+});
+
+describe('effect adapters', () => {
+	it('reads effect Result', () => {
+		const EffectValue = ValueBase.define(adapters.result);
+		type Code = Value<'Code', string>;
+		const Code = EffectValue.make<Code>((value) =>
+			value.length === 3
+				? Result.succeed(value.toUpperCase())
+				: Result.fail('Bad code'),
+		);
+
+		expect(Code('abc')).toBe('ABC');
+		expect(() => Code('ab')).toThrow('Bad code');
+	});
+
+	it('reads effect Option, failing with a generic message', () => {
+		const OptionValue = ValueBase.define(adapters.option);
+		type Code = Value<'Code', string>;
+		const Code = OptionValue.make<Code>((value) =>
+			value.length === 3 ? Option.some(value) : Option.none(),
+		);
+
+		expect(Code('abc')).toBe('abc');
+		expect(() => Code('ab')).toThrow('Invalid value');
+	});
+});
+
+describe('ValueError', () => {
+	it('uses the message of an Error failure', () => {
+		const cause = new Error('boom');
+		const error = new ValueError(cause);
+
+		expect(error.message).toBe('boom');
+		expect(error.cause).toBe(cause);
+	});
+});
