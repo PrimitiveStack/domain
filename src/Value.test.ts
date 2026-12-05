@@ -1,7 +1,8 @@
 import { Option, Result } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { adapters, ValueBase, ValueError } from './Value';
-import { err, ok, Value } from './Value.fixtures';
+import { err, ok } from '@primitivestack/core';
+import { Value } from './Value.fixtures';
 
 type Email = Value<'Email', string>;
 const Email = Value.make<Email>((value) =>
@@ -32,15 +33,15 @@ describe('primitive value', () => {
 		expect(() => Email('nope')).toThrow('Invalid email');
 
 		const failure = Email.result('nope');
-		expect(Result.isFailure(failure) && failure.failure.cause).toBe(
-			'Invalid email',
-		);
+		expect(!failure.isOk && failure.error.cause).toBe('Invalid email');
 	});
 
-	it('exposes option, result and is', () => {
-		expect(Email.option('A@b.com')).toEqual(Option.some('a@b.com'));
-		expect(Option.isNone(Email.option('nope'))).toBe(true);
-		expect(Result.isSuccess(Email.result('a@b.com'))).toBe(true);
+	it('returns the Result type of the adapter from result', () => {
+		expect(Email.result('A@b.com')).toEqual(ok('a@b.com'));
+		expect(Email.result('nope').isOk).toBe(false);
+	});
+
+	it('exposes is', () => {
 		expect(Email.is('a@b.com')).toBe(true);
 		expect(Email.is('nope')).toBe(false);
 	});
@@ -71,16 +72,14 @@ describe('value object', () => {
 		);
 	});
 
-	it('exposes option, result and is', () => {
+	it('exposes result and is', () => {
 		const success = Password.result({ value: secret });
+		const failure = Password.result({ value: 'short' });
 
 		expect(
-			Result.isSuccess(success) &&
-				success.success.equal(Password({ value: secret })),
+			success.isOk && success.value.equal(Password({ value: secret })),
 		).toBe(true);
-		expect(Result.isFailure(Password.result({ value: 'short' }))).toBe(true);
-		expect(Option.isSome(Password.option({ value: secret }))).toBe(true);
-		expect(Option.isNone(Password.option({ value: 'short' }))).toBe(true);
+		expect(!failure.isOk && failure.error).toBeInstanceOf(ValueError);
 		expect(Password.is({ value: secret })).toBe(true);
 		expect(Password.is({ value: 'short' })).toBe(false);
 	});
@@ -233,6 +232,8 @@ describe('effect adapters', () => {
 
 		expect(Code('abc')).toBe('ABC');
 		expect(() => Code('ab')).toThrow('Bad code');
+		expect(Code.result('abc')).toEqual(Result.succeed('ABC'));
+		expect(Result.isFailure(Code.result('ab'))).toBe(true);
 	});
 
 	it('reads effect Option, failing with a generic message', () => {
@@ -244,6 +245,8 @@ describe('effect adapters', () => {
 
 		expect(Code('abc')).toBe('abc');
 		expect(() => Code('ab')).toThrow('Invalid value');
+		expect(Code.result('abc')).toEqual(Option.some('abc'));
+		expect(Option.isNone(Code.result('ab'))).toBe(true);
 	});
 });
 
