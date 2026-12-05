@@ -79,8 +79,12 @@ export type Outcome<F extends HKT.TypeLambda, A> = HKT.Kind<
 	A
 >;
 
-/** Tells `ValueBase.define` how to read a success-or-failure type `F`. */
+/** Tells `ValueBase.define` how to read and build a success-or-failure type `F`. */
 export interface Adapter<F extends HKT.TypeLambda> {
+	/** Builds a success. */
+	succeed<A, E = never>(value: A): HKT.Kind<F, never, never, E, A>;
+	/** Builds a failure. `F` without a failure value, such as `Option`, drops `error`. */
+	fail<E, A = never>(error: E): HKT.Kind<F, never, never, E, A>;
 	match<A, E, B>(
 		self: HKT.Kind<F, never, never, E, A>,
 		cases: {
@@ -109,11 +113,11 @@ export class ValueError extends Error {
 	}
 }
 
-export interface ValueConstructor<V, I> {
+export interface ValueConstructor<F extends HKT.TypeLambda, V, I> {
 	/** Constructs the value. Throws `ValueError` on failure. */
 	(input: I): V;
-	option(input: I): Option.Option<V>;
-	result(input: I): Result.Result<V, ValueError>;
+	/** Constructs the value without throwing. Returns `F`, built by the adapter. */
+	result(input: I): HKT.Kind<F, never, never, ValueError, V>;
 	/** Returns `true` when constructing from `input` succeeds. */
 	is(input: I): boolean;
 }
@@ -166,8 +170,8 @@ function define<F extends HKT.TypeLambda>(adapter: Adapter<F>) {
 	 */
 	function make<V extends Brand.Brand<any>, In extends object = never>(
 		construct: (input: Input<V, In>) => Outcome<F, Unbranded<V>>,
-	): ValueConstructor<V, Input<V, In>> {
-		const result = (input: Input<V, In>) =>
+	): ValueConstructor<F, V, Input<V, In>> {
+		const attempt = (input: Input<V, In>) =>
 			Result.map(run(construct(input)), toValue) as Result.Result<
 				V,
 				ValueError
@@ -175,14 +179,18 @@ function define<F extends HKT.TypeLambda>(adapter: Adapter<F>) {
 
 		return Object.assign(
 			(input: Input<V, In>) => {
-				const outcome = result(input);
+				const outcome = attempt(input);
 				if (Result.isFailure(outcome)) throw outcome.failure;
 				return outcome.success;
 			},
 			{
-				option: (input: Input<V, In>) => Result.getSuccess(result(input)),
-				result,
-				is: (input: Input<V, In>) => Result.isSuccess(result(input)),
+				result: (input: Input<V, In>) => {
+					const outcome = attempt(input);
+					return Result.isFailure(outcome)
+						? adapter.fail<ValueError, V>(outcome.failure)
+						: adapter.succeed<V, ValueError>(outcome.success);
+				},
+				is: (input: Input<V, In>) => Result.isSuccess(attempt(input)),
 			},
 		);
 	}
@@ -230,10 +238,14 @@ function define<F extends HKT.TypeLambda>(adapter: Adapter<F>) {
 export const ValueBase = { define };
 
 const resultAdapter: Adapter<Result.ResultTypeLambda> = {
+	succeed: Result.succeed,
+	fail: Result.fail,
 	match: (self, cases) => Result.match(self, cases),
 };
 
 const optionAdapter: Adapter<Option.OptionTypeLambda> = {
+	succeed: Option.some,
+	fail: () => Option.none(),
 	match: (self, { onSuccess, onFailure }) =>
 		Option.isSome(self) ? onSuccess(self.value) : onFailure(undefined),
 };
