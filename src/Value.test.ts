@@ -1,17 +1,17 @@
+import { err, ok } from '@primitivestack/core';
 import { Option, Result } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { adapters, ValueBase, ValueError } from './Value';
-import { err, ok } from '@primitivestack/core';
 import { Value } from './Value.fixtures';
 
 type Email = Value<'Email', string>;
-const Email = Value.make<Email>((value) =>
+const Email = Value.make<Email>()((value) =>
 	value.includes('@') ? ok(value.trim().toLowerCase()) : err('Invalid email'),
 );
 
 type Password = Value<'Password', string, { encrypted: boolean }>;
-const Password = Value.make<Password, { encrypted?: boolean }>(
-	({ value, encrypted }) =>
+const Password = Value.make<Password>()(
+	({ value, encrypted }: { value: string; encrypted?: boolean }) =>
 		value.length < 12
 			? err('Password must have at least 12 characters')
 			: ok({ value, encrypted: encrypted ?? false }),
@@ -32,13 +32,29 @@ describe('primitive value', () => {
 		expect(() => Email('nope')).toThrow(ValueError);
 		expect(() => Email('nope')).toThrow('Invalid email');
 
-		const failure = Email.result('nope');
-		expect(!failure.isOk && failure.error.cause).toBe('Invalid email');
+		try {
+			Email('nope');
+		} catch (error) {
+			expect((error as ValueError).cause).toBe('Invalid email');
+		}
 	});
 
-	it('returns the Result type of the adapter from result', () => {
+	it('returns the success in the Result type of the adapter', () => {
 		expect(Email.result('A@b.com')).toEqual(ok('a@b.com'));
-		expect(Email.result('nope').isOk).toBe(false);
+	});
+
+	it('returns the construct function failure unchanged', () => {
+		expect(Email.result('nope')).toEqual(err('Invalid email'));
+	});
+
+	it('keeps a structured failure unchanged', () => {
+		type Radius = Value<'Radius', number>;
+		const Radius = Value.make<Radius>()((km) =>
+			km >= 1 ? ok(km) : err({ _tag: 'OutOfRange' as const, km }),
+		);
+
+		expect(Radius.result(0)).toEqual(err({ _tag: 'OutOfRange', km: 0 }));
+		expect(() => Radius(0)).toThrow('Invalid value');
 	});
 
 	it('exposes is', () => {
@@ -60,7 +76,7 @@ describe('value object', () => {
 	it('does not share the returned object', () => {
 		const data = { value: secret, encrypted: false };
 		type Same = Value<'Same', string, { encrypted: boolean }>;
-		const Same = Value.make<Same>(() => ok(data));
+		const Same = Value.make<Same>()(() => ok(data));
 
 		expect(Same(data)).not.toBe(data);
 		expect(Object.isFrozen(data)).toBe(false);
@@ -74,12 +90,14 @@ describe('value object', () => {
 
 	it('exposes result and is', () => {
 		const success = Password.result({ value: secret });
-		const failure = Password.result({ value: 'short' });
 
 		expect(
 			success.isOk && success.value.equal(Password({ value: secret })),
 		).toBe(true);
-		expect(!failure.isOk && failure.error).toBeInstanceOf(ValueError);
+		expect(Object.isFrozen(success.isOk && success.value)).toBe(true);
+		expect(Password.result({ value: 'short' })).toEqual(
+			err('Password must have at least 12 characters'),
+		);
 		expect(Password.is({ value: secret })).toBe(true);
 		expect(Password.is({ value: 'short' })).toBe(false);
 	});
@@ -90,7 +108,7 @@ describe('value object', () => {
 			string,
 			{ encrypted?: boolean; tags?: ReadonlyArray<string> }
 		>;
-		const Tagged = Value.make<Tagged>((input) => ok(input));
+		const Tagged = Value.make<Tagged>()((input) => ok(input));
 
 		it('is true for the same fields, normalized', () => {
 			expect(
@@ -124,7 +142,7 @@ describe('value object', () => {
 
 		it('treats NaN as equal to NaN', () => {
 			type Price = Value<'Price', number, { currency: string }>;
-			const Price = Value.make<Price>((input) => ok(input));
+			const Price = Value.make<Price>()((input) => ok(input));
 
 			expect(
 				Price({ value: Number.NaN, currency: 'EUR' }).equal(
@@ -148,7 +166,7 @@ describe('value object', () => {
 
 		it('compares nested value objects by structure', () => {
 			type Account = Value<'Account', string, { password: Password }>;
-			const Account = Value.make<Account>((input) => ok(input));
+			const Account = Value.make<Account>()((input) => ok(input));
 
 			expect(
 				Account({ value: 'id', password: Password({ value: secret }) }).equal(
@@ -173,15 +191,15 @@ describe('equals', () => {
 });
 
 describe('Class', () => {
-	class Secret extends Value.Class<
-		'Secret',
-		string,
-		{ encrypted: boolean },
-		{ encrypted?: boolean }
-	>(({ value, encrypted }) =>
-		value.length < 12
-			? err('Secret must have at least 12 characters')
-			: ok({ value, encrypted: encrypted ?? false }),
+	let constructed = 0;
+
+	class Secret extends Value.Class<'Secret', string, { encrypted: boolean }>()(
+		({ value, encrypted }: { value: string; encrypted?: boolean }) => {
+			constructed++;
+			return value.length < 12
+				? err('Secret must have at least 12 characters')
+				: ok({ value, encrypted: encrypted ?? false });
+		},
 	) {
 		get isEncrypted() {
 			return this.encrypted;
@@ -208,6 +226,27 @@ describe('Class', () => {
 		);
 	});
 
+	it('returns a subclass instance from result, running construct once', () => {
+		constructed = 0;
+		const success = Secret.result({ value: secret });
+
+		expect(constructed).toBe(1);
+		expect(success.isOk && success.value).toBeInstanceOf(Secret);
+		expect(success.isOk && success.value.isEncrypted).toBe(false);
+		expect(Object.isFrozen(success.isOk && success.value)).toBe(true);
+	});
+
+	it('returns the construct function failure from result', () => {
+		expect(Secret.result({ value: 'short' })).toEqual(
+			err('Secret must have at least 12 characters'),
+		);
+	});
+
+	it('exposes is', () => {
+		expect(Secret.is({ value: secret })).toBe(true);
+		expect(Secret.is({ value: 'short' })).toBe(false);
+	});
+
 	it('compares instances by structure', () => {
 		expect(
 			new Secret({ value: secret }).equal(
@@ -221,10 +260,10 @@ describe('Class', () => {
 });
 
 describe('effect adapters', () => {
-	it('reads effect Result', () => {
+	it('reads and builds effect Result', () => {
 		const EffectValue = ValueBase.define(adapters.result);
 		type Code = Value<'Code', string>;
-		const Code = EffectValue.make<Code>((value) =>
+		const Code = EffectValue.make<Code>()((value) =>
 			value.length === 3
 				? Result.succeed(value.toUpperCase())
 				: Result.fail('Bad code'),
@@ -233,13 +272,13 @@ describe('effect adapters', () => {
 		expect(Code('abc')).toBe('ABC');
 		expect(() => Code('ab')).toThrow('Bad code');
 		expect(Code.result('abc')).toEqual(Result.succeed('ABC'));
-		expect(Result.isFailure(Code.result('ab'))).toBe(true);
+		expect(Code.result('ab')).toEqual(Result.fail('Bad code'));
 	});
 
-	it('reads effect Option, failing with a generic message', () => {
+	it('reads and builds effect Option, failing with a generic message', () => {
 		const OptionValue = ValueBase.define(adapters.option);
 		type Code = Value<'Code', string>;
-		const Code = OptionValue.make<Code>((value) =>
+		const Code = OptionValue.make<Code>()((value) =>
 			value.length === 3 ? Option.some(value) : Option.none(),
 		);
 
