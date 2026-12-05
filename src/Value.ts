@@ -57,36 +57,23 @@ export type Unbranded<V extends Brand.Brand<any>> = V extends Equality
 	? Types.Simplify<Omit<V, 'equal' | keyof Brand.Brand<any>>>
 	: Brand.Brand.Unbranded<V>;
 
-/**
- * What a constructor accepts. Without `In`, it is the unbranded value. With
- * `In`, a value object accepts `{ value } & In` instead of its own fields.
- */
-export type Input<
-	V extends Brand.Brand<any>,
-	In extends object = never,
-> = IsNever<In> extends true
-	? Unbranded<V>
-	: V extends { readonly value: infer T }
-		? Types.Simplify<Readonly<{ value: T } & In>>
-		: never;
-
-/** `F` applied to a success type `A`, with any failure type. */
-export type Outcome<F extends HKT.TypeLambda, A> = HKT.Kind<
+/** `F` holding a success `A` or a failure `E`. */
+export type Kind<F extends HKT.TypeLambda, E, A> = HKT.Kind<
 	F,
 	never,
 	never,
-	unknown,
+	E,
 	A
 >;
 
 /** Tells `ValueBase.define` how to read and build a success-or-failure type `F`. */
 export interface Adapter<F extends HKT.TypeLambda> {
 	/** Builds a success. */
-	succeed<A, E = never>(value: A): HKT.Kind<F, never, never, E, A>;
+	succeed<A, E = never>(value: A): Kind<F, E, A>;
 	/** Builds a failure. `F` without a failure value, such as `Option`, drops `error`. */
-	fail<E, A = never>(error: E): HKT.Kind<F, never, never, E, A>;
+	fail<E, A = never>(error: E): Kind<F, E, A>;
 	match<A, E, B>(
-		self: HKT.Kind<F, never, never, E, A>,
+		self: Kind<F, E, A>,
 		cases: {
 			readonly onSuccess: (value: A) => B;
 			/** `F` without a failure value, such as `Option`, passes `undefined`. */
@@ -95,12 +82,12 @@ export interface Adapter<F extends HKT.TypeLambda> {
 	): B;
 }
 
-/** Thrown or returned when a construct function returns a failure. */
-export class ValueError extends Error {
+/** Thrown when constructing a value fails. `cause` is the construct function's failure. */
+export class ValueError<E = unknown> extends Error {
 	readonly _tag = 'ValueError';
+	declare readonly cause: E;
 
-	/** `cause` is the failure value the construct function returned. */
-	constructor(cause: unknown) {
+	constructor(cause: E) {
 		super(
 			typeof cause === 'string'
 				? cause
@@ -113,11 +100,11 @@ export class ValueError extends Error {
 	}
 }
 
-export interface ValueConstructor<F extends HKT.TypeLambda, V, I> {
+export interface ValueConstructor<F extends HKT.TypeLambda, V, I, Err> {
 	/** Constructs the value. Throws `ValueError` on failure. */
 	(input: I): V;
-	/** Constructs the value without throwing. Returns `F`, built by the adapter. */
-	result(input: I): HKT.Kind<F, never, never, ValueError, V>;
+	/** Constructs the value without throwing. Fails with the construct function's own error. */
+	result(input: I): Kind<F, Err, V>;
 	/** Returns `true` when constructing from `input` succeeds. */
 	is(input: I): boolean;
 }
@@ -130,13 +117,19 @@ export type ValueClassInstance<
 > = Fields<T, E> & ValueObject<Key>;
 
 export interface ValueClass<
+	F extends HKT.TypeLambda,
 	Key extends string,
 	T extends Primitive,
 	E extends object,
-	In extends object,
+	I,
+	Err,
 > {
 	/** Constructs a frozen instance. Throws `ValueError` on failure. */
-	new (input: Fields<T, In>): ValueClassInstance<Key, T, E>;
+	new (input: I): ValueClassInstance<Key, T, E>;
+	/** Constructs an instance without throwing. Fails with the construct function's own error. */
+	result<C>(this: new (input: I) => C, input: I): Kind<F, Err, C>;
+	/** Returns `true` when constructing from `input` succeeds. */
+	is(input: I): boolean;
 }
 
 const valueObjectPrototype: Equality = {
@@ -150,54 +143,61 @@ const toValue = (data: unknown) =>
 		? Object.freeze(Object.assign(Object.create(valueObjectPrototype), data))
 		: data;
 
+/** Marks constructor input that `Class.result` has already validated. */
+const validated = Symbol('validated');
+
 /**
  * Creates the `Value` API for a success-or-failure type `F`, such as
  * `Result`, `Either` or `Option`. Construct functions return `F`.
  */
 function define<F extends HKT.TypeLambda>(adapter: Adapter<F>) {
-	const run = (outcome: unknown): Result.Result<unknown, ValueError> =>
-		adapter.match<unknown, unknown, Result.Result<unknown, ValueError>>(
-			outcome as HKT.Kind<F, never, never, unknown, unknown>,
-			{
-				onSuccess: (value) => Result.succeed(value),
-				onFailure: (error) => Result.fail(new ValueError(error)),
-			},
-		);
+	const read = <A, B>(
+		outcome: unknown,
+		onSuccess: (value: A) => B,
+		onFailure: (error: unknown) => B,
+	) =>
+		adapter.match<A, unknown, B>(outcome as Kind<F, unknown, A>, {
+			onSuccess,
+			onFailure,
+		});
+
+	const fail = (error: unknown): never => {
+		throw new ValueError(error);
+	};
 
 	/**
 	 * Creates a constructor for a primitive value or a value object.
-	 * `construct` validates and normalizes the input, and returns `F`.
+	 *
+	 * Call it with the value type, then with the construct function:
+	 * `make<Email>()((raw) => ...)`. The construct function validates and
+	 * normalizes the input, and returns `F`. Annotate its parameter to accept
+	 * a different input type; its failure type is inferred.
 	 */
-	function make<V extends Brand.Brand<any>, In extends object = never>(
-		construct: (input: Input<V, In>) => Outcome<F, Unbranded<V>>,
-	): ValueConstructor<F, V, Input<V, In>> {
-		const attempt = (input: Input<V, In>) =>
-			Result.map(run(construct(input)), toValue) as Result.Result<
-				V,
-				ValueError
-			>;
-
-		return Object.assign(
-			(input: Input<V, In>) => {
-				const outcome = attempt(input);
-				if (Result.isFailure(outcome)) throw outcome.failure;
-				return outcome.success;
-			},
-			{
-				result: (input: Input<V, In>) => {
-					const outcome = attempt(input);
-					return Result.isFailure(outcome)
-						? adapter.fail<ValueError, V>(outcome.failure)
-						: adapter.succeed<V, ValueError>(outcome.success);
-				},
-				is: (input: Input<V, In>) => Result.isSuccess(attempt(input)),
-			},
-		);
+	function make<V extends Brand.Brand<any>>() {
+		return <I = Unbranded<V>, Err = never>(
+			construct: (input: I) => Kind<F, Err, Unbranded<V>>,
+		): ValueConstructor<F, V, I, Err> =>
+			Object.assign((input: I) => read(construct(input), toValue, fail) as V, {
+				result: (input: I) =>
+					read<unknown, Kind<F, Err, V>>(
+						construct(input),
+						(data) => adapter.succeed<V, Err>(toValue(data) as V),
+						(error) => adapter.fail<Err, V>(error as Err),
+					),
+				is: (input: I) =>
+					read(
+						construct(input),
+						() => true,
+						() => false,
+					),
+			});
 	}
 
 	/**
 	 * Creates a base class for a value object that needs methods.
 	 *
+	 * Call it with the brand, primitive and extra fields, then with the
+	 * construct function: `Class<'Money', number, { currency: string }>()(...)`.
 	 * Instances are frozen at the end of the base constructor, so subclasses
 	 * must not declare instance fields. Use getters and methods instead.
 	 */
@@ -205,22 +205,40 @@ function define<F extends HKT.TypeLambda>(adapter: Adapter<F>) {
 		Key extends string,
 		T extends Primitive,
 		E extends object = Record<never, never>,
-		In extends object = E,
-	>(
-		construct: (input: Fields<T, In>) => Outcome<F, Fields<T, E>>,
-	): ValueClass<Key, T, E, In> {
-		return class {
-			constructor(input: Fields<T, In>) {
-				const outcome = run(construct(input));
-				if (Result.isFailure(outcome)) throw outcome.failure;
-				Object.assign(this, outcome.success);
-				Object.freeze(this);
-			}
+	>() {
+		return <I = Fields<T, E>, Err = never>(
+			construct: (input: I) => Kind<F, Err, Fields<T, E>>,
+		): ValueClass<F, Key, T, E, I, Err> =>
+			class {
+				constructor(input: I) {
+					const data =
+						typeof input === 'object' && input !== null && validated in input
+							? input[validated]
+							: read(construct(input), (value) => value, fail);
+					Object.assign(this, data);
+					Object.freeze(this);
+				}
 
-			equal(other: unknown) {
-				return Equal.equals(this, other);
-			}
-		} as unknown as ValueClass<Key, T, E, In>;
+				static result(input: I) {
+					return read(
+						construct(input),
+						(data) => adapter.succeed(new this({ [validated]: data } as I)),
+						(error) => adapter.fail(error),
+					);
+				}
+
+				static is(input: I) {
+					return read(
+						construct(input),
+						() => true,
+						() => false,
+					);
+				}
+
+				equal(other: unknown) {
+					return Equal.equals(this, other);
+				}
+			} as unknown as ValueClass<F, Key, T, E, I, Err>;
 	}
 
 	return {
