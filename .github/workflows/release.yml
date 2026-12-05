@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch: # rerun a failed release by hand
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
