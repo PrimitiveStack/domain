@@ -1,7 +1,8 @@
 import { type Brand, Option, Result } from 'effect';
 import { describe, expectTypeOf, it } from 'vitest';
 import { adapters, type ValueError, ValueBase } from './Value';
-import { err, ok, Value } from './Value.fixtures';
+import { err, ok, type Result as CoreResult } from '@primitivestack/core';
+import { Value } from './Value.fixtures';
 
 type Email = Value<'Email', string>;
 const Email = Value.make<Email>((value) => ok(value.toLowerCase()));
@@ -41,10 +42,9 @@ describe('primitive value', () => {
 		expectTypeOf<Email>().not.toHaveProperty('equal');
 	});
 
-	it('exposes effect Option and Result', () => {
-		expectTypeOf(Email.option('a')).toEqualTypeOf<Option.Option<Email>>();
+	it('returns the Result type of the adapter from result', () => {
 		expectTypeOf(Email.result('a')).toEqualTypeOf<
-			Result.Result<Email, ValueError>
+			CoreResult<Email, ValueError>
 		>();
 		expectTypeOf(Email.is('a')).toEqualTypeOf<boolean>();
 	});
@@ -160,15 +160,21 @@ describe('effect adapters', () => {
 	it('makes construct functions return effect Result', () => {
 		const EffectValue = ValueBase.define(adapters.result);
 
-		EffectValue.make<Email>((value) => Result.succeed(value));
-		// @ts-expect-error the user's Ok is not an effect Result
+		const EffectEmail = EffectValue.make<Email>((value) =>
+			Result.succeed(value),
+		);
+		expectTypeOf(EffectEmail.result('a')).toEqualTypeOf<
+			Result.Result<Email, ValueError>
+		>();
+		// @ts-expect-error a core Ok is not an effect Result
 		EffectValue.make<Email>((value) => ok(value));
 	});
 
 	it('makes construct functions return effect Option', () => {
 		const OptionValue = ValueBase.define(adapters.option);
 
-		OptionValue.make<Email>((value) => Option.some(value));
+		const OptionEmail = OptionValue.make<Email>((value) => Option.some(value));
 		OptionValue.make<Email>(() => Option.none());
+		expectTypeOf(OptionEmail.result('a')).toEqualTypeOf<Option.Option<Email>>();
 	});
 });
