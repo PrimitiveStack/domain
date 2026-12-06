@@ -35,6 +35,13 @@ describe('Exception', () => {
 		void OptionalMessage;
 	});
 
+	it('rejects a payload field called match, which every exception uses for its match method', () => {
+		const Clashing = Exception('Clashing');
+		// @ts-expect-error match is reserved for the match method
+		const WithMatch = Clashing<{ message: string; match: number }>;
+		void WithMatch;
+	});
+
 	it('exposes the declared fields and the tag', () => {
 		const failure = new NotFound({ message: 'No such file', file: 'a.txt' });
 
