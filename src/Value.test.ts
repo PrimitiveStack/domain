@@ -1,6 +1,7 @@
 import { err, ok } from '@primitivestack/core';
 import { Option, Result } from 'effect';
 import { describe, expect, it } from 'vitest';
+import { Exception } from './Exception';
 import { adapters, ValueBase, ValueError } from './Value';
 import { Value } from './Value.fixtures';
 
@@ -296,5 +297,21 @@ describe('ValueError', () => {
 
 		expect(error.message).toBe('boom');
 		expect(error.cause).toBe(cause);
+	});
+
+	it('uses the message of an Exception failure, and keeps it as cause', () => {
+		class Missing extends Exception('Missing')<{ message: string }> {}
+		const failure = new Missing({ message: 'No such file' });
+		type File = Value<'File', string>;
+		const File = Value.make<File>()(() => err(failure));
+
+		expect(() => File('a.txt')).toThrow(ValueError);
+		expect(() => File('a.txt')).toThrow('No such file');
+
+		try {
+			File('a.txt');
+		} catch (error) {
+			expect((error as ValueError).cause).toBe(failure);
+		}
 	});
 });
