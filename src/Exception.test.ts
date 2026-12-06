@@ -1,5 +1,5 @@
 import { Equal } from 'effect';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as domain from './index';
 import { Exception } from './Exception';
 
@@ -77,6 +77,29 @@ describe('Exception', () => {
 			'a.txt',
 		);
 		expect(describeFailure(new InvalidRadius(300))).toBe('300 km');
+	});
+});
+
+describe('two copies of the package', () => {
+	// A process can load the package twice, for example its CJS and its ESM build.
+	it("recognise each other's exceptions", async () => {
+		const first = await import('./Exception');
+		vi.resetModules();
+		const second = await import('./Exception');
+		expect(second.Exception).not.toBe(first.Exception);
+
+		class FromFirst extends first.Exception('FromFirst')<{ message: string }> {}
+		class FromSecond extends second.Exception('FromSecond')<{
+			message: string;
+		}> {}
+
+		expect(new FromFirst({ message: 'a' }) instanceof second.Exception).toBe(
+			true,
+		);
+		expect(new FromSecond({ message: 'b' }) instanceof first.Exception).toBe(
+			true,
+		);
+		expect({ _tag: 'X', message: 'c' } instanceof second.Exception).toBe(false);
 	});
 });
 
