@@ -6,6 +6,7 @@ import {
 	Result,
 	type Types,
 } from 'effect';
+import { Exception } from './Exception';
 
 export type Primitive =
 	| null
@@ -82,6 +83,9 @@ export interface Adapter<F extends HKT.TypeLambda> {
 	): B;
 }
 
+const isException = (cause: unknown): cause is Exception =>
+	cause instanceof Exception;
+
 /** Thrown when constructing a value fails. `cause` is the construct function's failure. */
 export class ValueError<E = unknown> extends Error {
 	readonly _tag = 'ValueError';
@@ -91,7 +95,7 @@ export class ValueError<E = unknown> extends Error {
 		super(
 			typeof cause === 'string'
 				? cause
-				: cause instanceof Error
+				: cause instanceof Error || isException(cause)
 					? cause.message
 					: 'Invalid value',
 			{ cause },
