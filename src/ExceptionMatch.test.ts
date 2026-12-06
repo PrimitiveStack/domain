@@ -80,6 +80,14 @@ describe('matchException', () => {
 
 		expect(thrown).toBe(refusal);
 	});
+	it('does not call an inherited handler when no own handler exists', () => {
+		// A JavaScript caller or a type escape can pass handlers without the tag.
+		const handlers = Object.create({ toString: () => 'inherited' });
+
+		expect(() =>
+			matchException({ _tag: 'toString' }, handlers as never),
+		).toThrow(TypeError);
+	});
 });
 
 describe('Exception.match', () => {

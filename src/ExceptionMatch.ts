@@ -29,7 +29,16 @@ export type UnhandledException<E extends TaggedLike, H> = Extract<
 const dispatch = (
 	exception: TaggedLike,
 	handlers: ExceptionHandlers<TaggedLike>,
-): unknown => handlers[exception._tag](exception);
+): unknown => {
+	// The types require a handler per tag; only a JavaScript caller or a type
+	// escape reaches here without one, so an inherited property must not answer.
+	if (!Object.hasOwn(handlers, exception._tag)) {
+		throw new TypeError(
+			`No handler for the exception tag "${exception._tag}".`,
+		);
+	}
+	return handlers[exception._tag](exception);
+};
 
 const matchWith =
 	(handlers: ExceptionHandlers<TaggedLike>) => (exception: TaggedLike) =>
