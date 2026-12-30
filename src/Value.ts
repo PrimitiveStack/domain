@@ -284,7 +284,7 @@ const define = <F extends HKT.TypeLambda>(adapter: Adapter<F>) => {
 
 export const ValueBase = { define };
 
-interface CoreResultTypeLambda extends HKT.TypeLambda {
+export interface CoreResultTypeLambda extends HKT.TypeLambda {
 	readonly type: CoreResult<this['Target'], this['Out1']>;
 }
 
