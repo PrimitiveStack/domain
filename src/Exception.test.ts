@@ -1,4 +1,4 @@
-/* oxlint-disable max-classes-per-file -- Test file defines multiple Exception subclasses. */
+// oxlint-disable-next-line max-classes-per-file -- Test file defines multiple Exception subclasses.
 import { Equal } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
 

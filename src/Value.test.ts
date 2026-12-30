@@ -1,4 +1,4 @@
-/* oxlint-disable max-classes-per-file -- Test file defines multiple Value.Class/Exception subclasses. */
+// oxlint-disable-next-line max-classes-per-file -- Test file defines multiple Value.Class/Exception subclasses.
 import { err, ok } from '@primitivestack/core';
 import { Option, Result } from 'effect';
 import { describe, expect, it } from 'vitest';
@@ -34,14 +34,9 @@ describe('primitive value', () => {
 	it('throws ValueError with the failure as message and cause', () => {
 		expect(() => Email('nope')).toThrow(ValueError);
 		expect(() => Email('nope')).toThrow('Invalid email');
-
-		try {
-			Email('nope');
-		} catch (error) {
-			if (error instanceof ValueError) {
-				expect(error.cause).toBe('Invalid email');
-			}
-		}
+		expect(() => Email('nope')).toThrow(
+			expect.objectContaining({ cause: 'Invalid email' }),
+		);
 	});
 
 	it('returns the success in the Result type of the adapter', () => {
@@ -311,13 +306,8 @@ describe('ValueError', () => {
 
 		expect(() => File('a.txt')).toThrow(ValueError);
 		expect(() => File('a.txt')).toThrow('No such file');
-
-		try {
-			File('a.txt');
-		} catch (error) {
-			if (error instanceof ValueError) {
-				expect(error.cause).toBe(failure);
-			}
-		}
+		expect(() => File('a.txt')).toThrow(
+			expect.objectContaining({ cause: failure }),
+		);
 	});
 });

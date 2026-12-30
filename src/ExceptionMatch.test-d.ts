@@ -1,5 +1,4 @@
-/* oxlint-disable max-classes-per-file -- Test file defines multiple Exception subclasses. */
-/* oxlint-disable typescript/consistent-type-assertions -- Type tests widen subclass instances to the Failure union. */
+// oxlint-disable-next-line max-classes-per-file -- Test file defines multiple Exception subclasses.
 import { pipe } from 'effect';
 import { describe, expectTypeOf, it } from 'vitest';
 
@@ -18,16 +17,18 @@ class PasswordMismatch extends Exception('PasswordMismatch')<{
 
 type Failure = UserNotFound | PasswordMismatch;
 
+const asFailure = (failure: Failure): Failure => failure;
+
 describe('Exception.match', () => {
 	it('fails to compile when a tag of the union has no handler', () => {
-		const failure = new UserNotFound({ message: 'x', userId: '1' }) as Failure;
+		const failure = asFailure(new UserNotFound({ message: 'x', userId: '1' }));
 
 		// @ts-expect-error PasswordMismatch has no handler
 		failure.match({ UserNotFound: () => 404 });
 	});
 
 	it('fails to compile when a handler names a tag outside the union', () => {
-		const failure = new UserNotFound({ message: 'x', userId: '1' }) as Failure;
+		const failure = asFailure(new UserNotFound({ message: 'x', userId: '1' }));
 
 		failure.match({
 			UserNotFound: () => 404,
@@ -38,7 +39,7 @@ describe('Exception.match', () => {
 	});
 
 	it('narrows each handler parameter to the class of its tag', () => {
-		const failure = new UserNotFound({ message: 'x', userId: '1' }) as Failure;
+		const failure = asFailure(new UserNotFound({ message: 'x', userId: '1' }));
 
 		const message = failure.match({
 			UserNotFound: (e) => {
@@ -55,7 +56,7 @@ describe('Exception.match', () => {
 	});
 
 	it('returns the union of the handler return types', () => {
-		const failure = new UserNotFound({ message: 'x', userId: '1' }) as Failure;
+		const failure = asFailure(new UserNotFound({ message: 'x', userId: '1' }));
 
 		const status = failure.match({
 			UserNotFound: () => 404,
@@ -78,14 +79,14 @@ describe('Exception.match', () => {
 
 describe('matchException', () => {
 	it('fails to compile when a tag of the union has no handler', () => {
-		const failure = new UserNotFound({ message: 'x', userId: '1' }) as Failure;
+		const failure = asFailure(new UserNotFound({ message: 'x', userId: '1' }));
 
 		// @ts-expect-error PasswordMismatch has no handler
 		matchException(failure, { UserNotFound: () => 404 });
 	});
 
 	it('fails to compile when a handler names a tag outside the union', () => {
-		const failure = new UserNotFound({ message: 'x', userId: '1' }) as Failure;
+		const failure = asFailure(new UserNotFound({ message: 'x', userId: '1' }));
 
 		matchException(failure, {
 			UserNotFound: () => 404,
@@ -96,7 +97,7 @@ describe('matchException', () => {
 	});
 
 	it('returns the union of the handler return types', () => {
-		const failure = new UserNotFound({ message: 'x', userId: '1' }) as Failure;
+		const failure = asFailure(new UserNotFound({ message: 'x', userId: '1' }));
 
 		const status = matchException(failure, {
 			UserNotFound: () => 404,
@@ -109,7 +110,7 @@ describe('matchException', () => {
 	});
 
 	it('matches data-last in a pipe, with the exception type taken from the pipe', () => {
-		const failure = new UserNotFound({ message: 'x', userId: '1' }) as Failure;
+		const failure = asFailure(new UserNotFound({ message: 'x', userId: '1' }));
 
 		const message = pipe(
 			failure,
@@ -123,9 +124,11 @@ describe('matchException', () => {
 	});
 
 	it('accepts a structurally tagged value that is not an Exception', () => {
-		const plain = { _tag: 'Plain', message: 'x' } as
+		type PlainOrOther =
 			| { readonly _tag: 'Plain'; readonly message: string }
 			| { readonly _tag: 'Other' };
+		const widen = (value: PlainOrOther): PlainOrOther => value;
+		const plain = widen({ _tag: 'Plain', message: 'x' });
 
 		const text = matchException(plain, {
 			Plain: (e) => e.message,
@@ -138,7 +141,7 @@ describe('matchException', () => {
 
 describe('matchExceptionPartial', () => {
 	it('returns the remaining exceptions in its type when there is no fallback', () => {
-		const failure = new UserNotFound({ message: 'x', userId: '1' }) as Failure;
+		const failure = asFailure(new UserNotFound({ message: 'x', userId: '1' }));
 
 		const result = matchExceptionPartial(failure, {
 			UserNotFound: (e) => e.userId,
@@ -148,7 +151,7 @@ describe('matchExceptionPartial', () => {
 	});
 
 	it('types the fallback parameter as the remaining exceptions, and returns both results', () => {
-		const failure = new UserNotFound({ message: 'x', userId: '1' }) as Failure;
+		const failure = asFailure(new UserNotFound({ message: 'x', userId: '1' }));
 
 		const message = matchExceptionPartial(
 			failure,
@@ -163,7 +166,7 @@ describe('matchExceptionPartial', () => {
 	});
 
 	it('fails to compile when a handler names a tag outside the union', () => {
-		const failure = new UserNotFound({ message: 'x', userId: '1' }) as Failure;
+		const failure = asFailure(new UserNotFound({ message: 'x', userId: '1' }));
 
 		matchExceptionPartial(failure, {
 			UserNotFound: () => 404,

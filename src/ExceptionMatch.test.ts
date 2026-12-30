@@ -1,5 +1,4 @@
-/* oxlint-disable max-classes-per-file -- Test file defines multiple Exception subclasses. */
-/* oxlint-disable typescript/consistent-type-assertions -- Tests widen subclass instances to the Failure union. */
+// oxlint-disable-next-line max-classes-per-file -- Test file defines multiple Exception subclasses.
 import { describe, expect, it } from 'vitest';
 
 import { Exception } from './Exception';
@@ -18,6 +17,8 @@ class PasswordMismatch extends Exception('PasswordMismatch')<{
 
 type Failure = UserNotFound | PasswordMismatch;
 
+const asFailure = (failure: Failure): Failure => failure;
+
 /** The value a call throws, or `undefined` when it returns normally. */
 const thrownBy = (run: () => unknown): unknown => {
 	try {
@@ -30,10 +31,12 @@ const thrownBy = (run: () => unknown): unknown => {
 
 describe('matchException', () => {
 	it('calls the handler for the exception tag, with that exception', () => {
-		const failure = new PasswordMismatch({
-			message: 'Passwords differ',
-			field: 'password',
-		}) as Failure;
+		const failure = asFailure(
+			new PasswordMismatch({
+				message: 'Passwords differ',
+				field: 'password',
+			}),
+		);
 
 		const status = matchException(failure, {
 			UserNotFound: () => 404,
@@ -44,10 +47,12 @@ describe('matchException', () => {
 	});
 
 	it('returns a function for the exception when called without one', () => {
-		const failure = new UserNotFound({
-			message: 'No user',
-			userId: 'u1',
-		}) as Failure;
+		const failure = asFailure(
+			new UserNotFound({
+				message: 'No user',
+				userId: 'u1',
+			}),
+		);
 
 		const message: (exception: Failure) => string = matchException({
 			UserNotFound: (e) => `No user ${e.userId}`,
@@ -67,10 +72,12 @@ describe('matchException', () => {
 
 	it('lets a throwing handler propagate its error unchanged', () => {
 		const refusal = { status: 400 };
-		const failure = new UserNotFound({
-			message: 'No user',
-			userId: 'u1',
-		}) as Failure;
+		const failure = asFailure(
+			new UserNotFound({
+				message: 'No user',
+				userId: 'u1',
+			}),
+		);
 
 		const thrown = thrownBy(() =>
 			matchException(failure, {
@@ -90,7 +97,7 @@ describe('matchException', () => {
 		const handlers = Object.create({ toString: () => 'inherited' });
 
 		expect(() =>
-			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Deliberately bypasses types to test own-property check.
+			// oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Deliberately bypasses types to test own-property check.
 			matchException({ _tag: 'toString' }, handlers as never),
 		).toThrow(TypeError);
 	});
@@ -106,10 +113,12 @@ describe('Exception.match', () => {
 	});
 
 	it('matches a union of classes with one handler per tag', () => {
-		const failure = new UserNotFound({
-			message: 'No user',
-			userId: 'u1',
-		}) as Failure;
+		const failure = asFailure(
+			new UserNotFound({
+				message: 'No user',
+				userId: 'u1',
+			}),
+		);
 
 		expect(
 			failure.match({ UserNotFound: () => 404, PasswordMismatch: () => 400 }),
@@ -135,10 +144,12 @@ describe('Exception.match', () => {
 
 describe('matchExceptionPartial', () => {
 	it('calls the handler for a handled tag', () => {
-		const failure = new UserNotFound({
-			message: 'No user',
-			userId: 'u1',
-		}) as Failure;
+		const failure = asFailure(
+			new UserNotFound({
+				message: 'No user',
+				userId: 'u1',
+			}),
+		);
 
 		const message = matchExceptionPartial(failure, {
 			UserNotFound: (e) => `No user ${e.userId}`,
@@ -148,10 +159,12 @@ describe('matchExceptionPartial', () => {
 	});
 
 	it('returns an unhandled exception unchanged, by identity', () => {
-		const failure = new PasswordMismatch({
-			message: 'Passwords differ',
-			field: 'password',
-		}) as Failure;
+		const failure = asFailure(
+			new PasswordMismatch({
+				message: 'Passwords differ',
+				field: 'password',
+			}),
+		);
 
 		const result = matchExceptionPartial(failure, {
 			UserNotFound: () => 404,
@@ -161,10 +174,12 @@ describe('matchExceptionPartial', () => {
 	});
 
 	it('hands an unhandled exception to the fallback', () => {
-		const failure = new PasswordMismatch({
-			message: 'Passwords differ',
-			field: 'password',
-		}) as Failure;
+		const failure = asFailure(
+			new PasswordMismatch({
+				message: 'Passwords differ',
+				field: 'password',
+			}),
+		);
 
 		const message = matchExceptionPartial(
 			failure,

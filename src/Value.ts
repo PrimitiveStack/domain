@@ -1,4 +1,4 @@
-/* oxlint-disable max-classes-per-file -- ValueError and the anonymous class created by ValueBase.define().Class belong together. */
+// oxlint-disable-next-line max-classes-per-file -- ValueError and the anonymous class created by ValueBase.define().Class belong together.
 import { err, ok } from '@primitivestack/core';
 import type { Result as CoreResult } from '@primitivestack/core';
 import { Equal, Option, Result } from 'effect';
@@ -71,17 +71,20 @@ export type Kind<F extends HKT.TypeLambda, E, A> = HKT.Kind<
 /** Tells `ValueBase.define` how to read and build a success-or-failure type `F`. */
 export interface Adapter<F extends HKT.TypeLambda> {
 	/** Builds a success. */
-	succeed: <A, E = never>(value: A) => Kind<F, E, A>;
+	// oxlint-disable-next-line typescript/method-signature-style -- Method signature preserves prior public API variance.
+	succeed<A, E = never>(value: A): Kind<F, E, A>;
 	/** Builds a failure. `F` without a failure value, such as `Option`, drops `error`. */
-	fail: <E, A = never>(error: E) => Kind<F, E, A>;
-	match: <A, E, B>(
+	// oxlint-disable-next-line typescript/method-signature-style -- Method signature preserves prior public API variance.
+	fail<E, A = never>(error: E): Kind<F, E, A>;
+	// oxlint-disable-next-line typescript/method-signature-style -- Method signature preserves prior public API variance.
+	match<A, E, B>(
 		self: Kind<F, E, A>,
 		cases: {
 			readonly onSuccess: (value: A) => B;
 			/** `F` without a failure value, such as `Option`, passes `undefined`. */
 			readonly onFailure: (error: E | undefined) => B;
 		},
-	) => B;
+	): B;
 }
 
 const isException = (cause: unknown): cause is Exception =>
@@ -112,9 +115,11 @@ export interface ValueConstructor<F extends HKT.TypeLambda, V, I, Err> {
 	/** Constructs the value. Throws `ValueError` on failure. */
 	(input: I): V;
 	/** Constructs the value without throwing. Fails with the construct function's own error. */
-	result: (input: I) => Kind<F, Err, V>;
+	// oxlint-disable-next-line typescript/method-signature-style -- Method signature preserves prior public API variance.
+	result(input: I): Kind<F, Err, V>;
 	/** Returns `true` when constructing from `input` succeeds. */
-	is: (input: I) => boolean;
+	// oxlint-disable-next-line typescript/method-signature-style -- Method signature preserves prior public API variance.
+	is(input: I): boolean;
 }
 
 /** Instance type of a class made with `Class`. */
@@ -135,9 +140,11 @@ export interface ValueClass<
 	/** Constructs a frozen instance. Throws `ValueError` on failure. */
 	new (input: I): ValueClassInstance<Key, T, E>;
 	/** Constructs an instance without throwing. Fails with the construct function's own error. */
-	result: <C>(this: new (input: I) => C, input: I) => Kind<F, Err, C>;
+	// oxlint-disable-next-line typescript/method-signature-style -- Method signature preserves prior public API variance (subclass static overrides).
+	result<C>(this: new (input: I) => C, input: I): Kind<F, Err, C>;
 	/** Returns `true` when constructing from `input` succeeds. */
-	is: (input: I) => boolean;
+	// oxlint-disable-next-line typescript/method-signature-style -- Method signature preserves prior public API variance (subclass static overrides).
+	is(input: I): boolean;
 }
 
 const valueObjectPrototype: Equality = {
@@ -301,7 +308,7 @@ const optionAdapter: Adapter<Option.OptionTypeLambda> = {
 		Option.isSome(self) ? onSuccess(self.value) : onFailure(undefined),
 };
 
-/** Adapters for effect's own success-or-failure types. */
+/** Adapters for effect's and `@primitivestack/core`'s success-or-failure types. */
 export const adapters = {
 	result: resultAdapter,
 	option: optionAdapter,

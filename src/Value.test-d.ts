@@ -1,4 +1,4 @@
-/* oxlint-disable max-classes-per-file -- Type test file defines multiple Value.Class subclasses. */
+// oxlint-disable-next-line max-classes-per-file -- Type test file defines multiple Value.Class subclasses.
 import { err, ok } from '@primitivestack/core';
 import type { Result as CoreResult } from '@primitivestack/core';
 import { Option, Result } from 'effect';
@@ -66,6 +66,7 @@ describe('primitive value', () => {
 	});
 
 	it('has never as the failure type when construct never fails', () => {
+		// oxlint-disable-next-line typescript/unbound-method -- Only inspecting the return type via expectTypeOf.
 		expectTypeOf(Token.result).returns.toEqualTypeOf<CoreResult<Token>>();
 	});
 });

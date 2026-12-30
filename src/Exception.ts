@@ -1,4 +1,4 @@
-/* oxlint-disable max-classes-per-file -- ExceptionBase and the generated Tagged class belong together in Exception. */
+// oxlint-disable-next-line max-classes-per-file -- ExceptionBase and the generated Tagged class belong together in Exception.
 import { Data } from 'effect';
 
 import { matchException } from './ExceptionMatch';
