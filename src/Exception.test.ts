@@ -1,7 +1,9 @@
+/* oxlint-disable max-classes-per-file -- Test file defines multiple Exception subclasses. */
 import { Equal } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
-import * as domain from './index';
+
 import { Exception } from './Exception';
+import * as domain from './index';
 
 class NotFound extends Exception('NotFound')<{
 	message: string;
@@ -66,10 +68,15 @@ describe('Exception', () => {
 	it('dispatches on _tag to the fields of each class', () => {
 		const describeFailure = (failure: NotFound | InvalidRadius): string => {
 			switch (failure._tag) {
-				case 'NotFound':
+				case 'NotFound': {
 					return failure.file;
-				case 'InvalidRadius':
+				}
+				case 'InvalidRadius': {
 					return `${failure.km} km`;
+				}
+				default: {
+					return failure satisfies never;
+				}
 			}
 		};
 

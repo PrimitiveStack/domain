@@ -1,5 +1,8 @@
+/* oxlint-disable max-classes-per-file -- Test file defines multiple Exception subclasses. */
+/* oxlint-disable typescript/consistent-type-assertions -- Type tests widen subclass instances to the Failure union. */
 import { pipe } from 'effect';
 import { describe, expectTypeOf, it } from 'vitest';
+
 import { Exception } from './Exception';
 import { matchException, matchExceptionPartial } from './ExceptionMatch';
 

@@ -1,9 +1,11 @@
+/* oxlint-disable max-classes-per-file -- ExceptionBase and the generated Tagged class belong together in Exception. */
 import { Data } from 'effect';
-import {
-	type ExceptionHandlerReturn,
-	type ExceptionHandlers,
-	type ExtraHandlers,
-	matchException,
+
+import { matchException } from './ExceptionMatch';
+import type {
+	ExceptionHandlerReturn,
+	ExceptionHandlers,
+	ExtraHandlers,
 } from './ExceptionMatch';
 
 /**
@@ -34,23 +36,25 @@ Object.defineProperty(ExceptionBase.prototype, brand, { value: true });
  * `Exception('NotFound')<{ message: string; file: string }>` declares a class
  * whose `_tag` is `'NotFound'`. `message` is required.
  */
-export function Exception<Tag extends string>(tag: Tag) {
+export const Exception = <Tag extends string>(tag: Tag) => {
 	class Tagged extends ExceptionBase {
 		readonly _tag = tag;
 	}
 	// SAFETY: Data.Class assigns the constructor argument to the instance, so it has A's fields.
+	// oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Data.Class assigns args dynamically to the instance.
 	return Tagged as unknown as new <A extends ExceptionPayload<A>>(
 		args: A,
 	) => ExceptionBase & Readonly<A> & { readonly _tag: Tag };
-}
+};
 
 /**
  * The payload fields: `message` is required, and `match` is reserved for the
  * `match` method every exception has.
  */
-type ExceptionPayload<A> = { readonly message: string } & {
-	readonly [Key in Extract<'match', keyof A>]: never;
-};
+type ExceptionPayload<A> = { readonly message: string } & Record<
+	Extract<'match', keyof A>,
+	never
+>;
 
 Object.defineProperty(Exception, Symbol.hasInstance, {
 	value: (value: unknown) =>

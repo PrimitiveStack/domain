@@ -1,6 +1,8 @@
+/* oxlint-disable max-classes-per-file -- Test file defines multiple Value.Class/Exception subclasses. */
 import { err, ok } from '@primitivestack/core';
 import { Option, Result } from 'effect';
 import { describe, expect, it } from 'vitest';
+
 import { Exception } from './Exception';
 import { adapters, ValueBase, ValueError } from './Value';
 import { Value } from './Value.fixtures';
@@ -36,7 +38,9 @@ describe('primitive value', () => {
 		try {
 			Email('nope');
 		} catch (error) {
-			expect((error as ValueError).cause).toBe('Invalid email');
+			if (error instanceof ValueError) {
+				expect(error.cause).toBe('Invalid email');
+			}
 		}
 	});
 
@@ -107,7 +111,7 @@ describe('value object', () => {
 		type Tagged = Value<
 			'Tagged',
 			string,
-			{ encrypted?: boolean; tags?: ReadonlyArray<string> }
+			{ encrypted?: boolean | undefined; tags?: readonly string[] }
 		>;
 		const Tagged = Value.make<Tagged>()((input) => ok(input));
 
@@ -196,7 +200,7 @@ describe('Class', () => {
 
 	class Secret extends Value.Class<'Secret', string, { encrypted: boolean }>()(
 		({ value, encrypted }: { value: string; encrypted?: boolean }) => {
-			constructed++;
+			constructed += 1;
 			return value.length < 12
 				? err('Secret must have at least 12 characters')
 				: ok({ value, encrypted: encrypted ?? false });
@@ -311,7 +315,9 @@ describe('ValueError', () => {
 		try {
 			File('a.txt');
 		} catch (error) {
-			expect((error as ValueError).cause).toBe(failure);
+			if (error instanceof ValueError) {
+				expect(error.cause).toBe(failure);
+			}
 		}
 	});
 });

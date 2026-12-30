@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-deprecated -- Deprecated Entity class retained until scheduled removal. */
 import { UniqueEntityID } from './UniqueEntityID';
 
 /**

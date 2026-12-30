@@ -1,4 +1,6 @@
+/* oxlint-disable max-classes-per-file -- Test file defines multiple Exception subclasses. */
 import { describe, expectTypeOf, it } from 'vitest';
+
 import { Exception } from './Exception';
 
 class NotFound extends Exception('NotFound')<{
@@ -18,9 +20,39 @@ class InvalidRadius extends Exception('InvalidRadius')<{
 
 type Failure = NotFound | InvalidRadius;
 
+const describeFailure = (failure: Failure): string => {
+	switch (failure._tag) {
+		case 'NotFound': {
+			expectTypeOf(failure).toEqualTypeOf<NotFound>();
+			return failure.file;
+		}
+		case 'InvalidRadius': {
+			expectTypeOf(failure).toEqualTypeOf<InvalidRadius>();
+			return `${failure.km} km`;
+		}
+		default: {
+			return failure satisfies never;
+		}
+	}
+};
+
+const missingCase = (failure: Failure): string => {
+	// oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Intentionally omits InvalidRadius to assert @ts-expect-error.
+	switch (failure._tag) {
+		case 'NotFound': {
+			return failure.file;
+		}
+		default: {
+			// @ts-expect-error InvalidRadius is not handled
+			return failure satisfies never;
+		}
+	}
+};
+
 describe('Exception', () => {
 	it('requires message in the payload', () => {
 		// @ts-expect-error message is required
+		// oxlint-disable-next-line no-new -- Verifies constructor rejects missing message at compile time.
 		new NotFound({ file: 'a.txt' });
 	});
 
@@ -31,7 +63,9 @@ describe('Exception', () => {
 		// @ts-expect-error message is not optional
 		const OptionalMessage = Forgot<{ message?: string; file: string }>;
 
+		// oxlint-disable-next-line typescript/no-meaningless-void-operator -- Keeps type-test declarations referenced.
 		void WithoutMessage;
+		// oxlint-disable-next-line typescript/no-meaningless-void-operator -- Keeps type-test declarations referenced.
 		void OptionalMessage;
 	});
 
@@ -39,6 +73,7 @@ describe('Exception', () => {
 		const Clashing = Exception('Clashing');
 		// @ts-expect-error match is reserved for the match method
 		const WithMatch = Clashing<{ message: string; match: number }>;
+		// oxlint-disable-next-line typescript/no-meaningless-void-operator -- Keeps type-test declaration referenced.
 		void WithMatch;
 	});
 
@@ -55,33 +90,10 @@ describe('Exception', () => {
 	});
 
 	it('narrows each class in a switch on _tag, and the switch is exhaustive', () => {
-		const describeFailure = (failure: Failure): string => {
-			switch (failure._tag) {
-				case 'NotFound':
-					expectTypeOf(failure).toEqualTypeOf<NotFound>();
-					return failure.file;
-				case 'InvalidRadius':
-					expectTypeOf(failure).toEqualTypeOf<InvalidRadius>();
-					return `${failure.km} km`;
-				default:
-					return failure satisfies never;
-			}
-		};
-
 		expectTypeOf(describeFailure).returns.toEqualTypeOf<string>();
 	});
 
 	it('fails to compile a switch that misses a case', () => {
-		const missingCase = (failure: Failure): string => {
-			switch (failure._tag) {
-				case 'NotFound':
-					return failure.file;
-				default:
-					// @ts-expect-error InvalidRadius is not handled
-					return failure satisfies never;
-			}
-		};
-
 		expectTypeOf(missingCase).returns.toEqualTypeOf<string>();
 	});
 

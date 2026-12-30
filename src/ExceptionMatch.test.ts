@@ -1,7 +1,10 @@
+/* oxlint-disable max-classes-per-file -- Test file defines multiple Exception subclasses. */
+/* oxlint-disable typescript/consistent-type-assertions -- Tests widen subclass instances to the Failure union. */
 import { describe, expect, it } from 'vitest';
-import * as domain from './index';
+
 import { Exception } from './Exception';
 import { matchException, matchExceptionPartial } from './ExceptionMatch';
+import * as domain from './index';
 
 class UserNotFound extends Exception('UserNotFound')<{
 	message: string;
@@ -72,6 +75,7 @@ describe('matchException', () => {
 		const thrown = thrownBy(() =>
 			matchException(failure, {
 				UserNotFound: () => {
+					// oxlint-disable-next-line typescript/only-throw-error -- Verifies non-Error thrown values propagate unchanged.
 					throw refusal;
 				},
 				PasswordMismatch: () => 400,
@@ -82,9 +86,11 @@ describe('matchException', () => {
 	});
 	it('does not call an inherited handler when no own handler exists', () => {
 		// A JavaScript caller or a type escape can pass handlers without the tag.
+		// oxlint-disable-next-line typescript/no-unsafe-assignment -- Intentionally creates an object with inherited toString to verify own-property check.
 		const handlers = Object.create({ toString: () => 'inherited' });
 
 		expect(() =>
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Deliberately bypasses types to test own-property check.
 			matchException({ _tag: 'toString' }, handlers as never),
 		).toThrow(TypeError);
 	});
@@ -117,6 +123,7 @@ describe('Exception.match', () => {
 		const thrown = thrownBy(() =>
 			failure.match({
 				UserNotFound: () => {
+					// oxlint-disable-next-line typescript/only-throw-error -- Verifies non-Error thrown values propagate unchanged.
 					throw refusal;
 				},
 			}),
