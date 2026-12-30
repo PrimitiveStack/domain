@@ -1,6 +1,10 @@
-import { type Result as CoreResult, err, ok } from '@primitivestack/core';
-import { type Brand, Option, Result } from 'effect';
+// oxlint-disable-next-line max-classes-per-file -- Type test file defines multiple Value.Class subclasses.
+import { err, ok } from '@primitivestack/core';
+import type { Result as CoreResult } from '@primitivestack/core';
+import { Option, Result } from 'effect';
+import type { Brand } from 'effect';
 import { describe, expectTypeOf, it } from 'vitest';
+
 import { adapters, ValueBase, ValueError } from './Value';
 import { Value } from './Value.fixtures';
 
@@ -62,9 +66,8 @@ describe('primitive value', () => {
 	});
 
 	it('has never as the failure type when construct never fails', () => {
-		expectTypeOf(Token.result).returns.toEqualTypeOf<
-			CoreResult<Token, never>
-		>();
+		// oxlint-disable-next-line typescript/unbound-method -- Only inspecting the return type via expectTypeOf.
+		expectTypeOf(Token.result).returns.toEqualTypeOf<CoreResult<Token>>();
 	});
 });
 
@@ -178,6 +181,7 @@ describe('Class', () => {
 		const instance = new Secret({ value: 'my-secure-password' });
 
 		// @ts-expect-error an ApiKey is not a Secret
+		// oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- Intentional @ts-expect-error type test.
 		instance.equal(new ApiKey({ value: 'x' }));
 	});
 });

@@ -1,5 +1,7 @@
 /** Any value with a `_tag`: an `Exception`, or a structurally tagged value. */
-export type TaggedLike = { readonly _tag: string };
+export interface TaggedLike {
+	readonly _tag: string;
+}
 
 /**
  * One handler per tag of `E`. Each handler receives the member of `E` with that tag.
@@ -11,9 +13,10 @@ export type ExceptionHandlers<E extends TaggedLike> = {
 };
 
 /** Rejects, as `never`, a key of `H` that is not a tag of `E`. */
-export type ExtraHandlers<E extends TaggedLike, H> = {
-	readonly [Key in Exclude<keyof H, E['_tag']>]: never;
-};
+export type ExtraHandlers<E extends TaggedLike, H> = Record<
+	Exclude<keyof H, E['_tag']>,
+	never
+>;
 
 /** The union of the return types of the handlers in `H`. */
 export type ExceptionHandlerReturn<H> = {
@@ -30,14 +33,15 @@ const dispatch = (
 	exception: TaggedLike,
 	handlers: ExceptionHandlers<TaggedLike>,
 ): unknown => {
-	// The types require a handler per tag; only a JavaScript caller or a type
-	// escape reaches here without one, so an inherited property must not answer.
-	if (!Object.hasOwn(handlers, exception._tag)) {
+	const handler = Object.hasOwn(handlers, exception._tag)
+		? handlers[exception._tag]
+		: undefined;
+	if (!handler) {
 		throw new TypeError(
 			`No handler for the exception tag "${exception._tag}".`,
 		);
 	}
-	return handlers[exception._tag](exception);
+	return handler(exception);
 };
 
 const matchWith =
@@ -96,9 +100,8 @@ export function matchExceptionPartial(
 	handlers: ExceptionHandlers<TaggedLike>,
 	fallback?: (exception: TaggedLike) => unknown,
 ): unknown {
-	return Object.hasOwn(handlers, exception._tag)
-		? dispatch(exception, handlers)
-		: fallback
-			? fallback(exception)
-			: exception;
+	if (Object.hasOwn(handlers, exception._tag)) {
+		return dispatch(exception, handlers);
+	}
+	return fallback ? fallback(exception) : exception;
 }
